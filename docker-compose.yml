@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: repair-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: repair
+      POSTGRES_PASSWORD: repair_secret
+      POSTGRES_DB: repair_store
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repair -d repair_store"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5432:5432"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: repair-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://repair:repair_secret@db:5432/repair_store?schema=public
+      JWT_SECRET: ${JWT_SECRET:-cambiar-este-secreto-en-produccion}
+      PORT: 4000
+      CORS_ORIGIN: http://localhost:8080
+      SEED: ${SEED:-true}
+    ports:
+      - "4000:4000"
+    expose:
+      - "4000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: repair-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  db_data:

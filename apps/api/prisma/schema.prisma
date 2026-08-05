@@ -1,0 +1,222 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  ADMIN
+  GERENTE
+  TECNICO
+  CAJERO
+}
+
+enum EstadoOrden {
+  RECIBIDO
+  EN_REPARACION
+  ESPERANDO_REPUESTO
+  LISTO
+  ENTREGADO
+  CANCELADA
+}
+
+enum EstadoPago {
+  PENDIENTE
+  PARCIAL
+  PAGADO
+}
+
+enum TipoPago {
+  EFECTIVO
+  TARJETA
+  TRANSFERENCIA
+}
+
+enum TipoMovimiento {
+  INGRESO
+  EGRESO
+}
+
+model Sucursal {
+  id        Int      @id @default(autoincrement())
+  nombre    String
+  direccion String
+  telefono  String   @default("")
+  activa    Boolean  @default(true)
+  creadoAt  DateTime @default(now())
+
+  usuarios      Usuario[]
+  clientes      Cliente[]
+  repuestos     Repuesto[]
+  ordenes       Orden[]
+  transacciones Transaccion[]
+
+  @@map("sucursales")
+}
+
+model Usuario {
+  id        Int      @id @default(autoincrement())
+  nombre    String
+  email     String   @unique
+  password  String
+  rol       Rol
+  activo    Boolean  @default(true)
+  sucursalId Int
+  creadoAt  DateTime @default(now())
+
+  sucursal   Sucursal    @relation(fields: [sucursalId], references: [id])
+  ordenes    Orden[]     @relation("TecnicoOrdenes")
+  pagos      Pago[]
+  movimientos MovimientoStock[]
+
+  @@map("usuarios")
+}
+
+model Cliente {
+  id        Int      @id @default(autoincrement())
+  nombre    String
+  telefono  String
+  email     String   @default("")
+  direccion String   @default("")
+  sucursalId Int
+  creadoAt  DateTime @default(now())
+
+  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
+  ordenes  Orden[]
+
+  @@map("clientes")
+}
+
+model Repuesto {
+  id          Int      @id @default(autoincrement())
+  nombre      String
+  descripcion String   @default("")
+  precioCompra Float
+  precioVenta  Float
+  stock       Int      @default(0)
+  stockMinimo Int      @default(5)
+  sucursalId  Int
+  creadoAt    DateTime @default(now())
+
+  sucursal    Sucursal          @relation(fields: [sucursalId], references: [id])
+  movimientos MovimientoStock[]
+  items       ItemOrden[]
+
+  @@map("repuestos")
+}
+
+model MovimientoStock {
+  id         Int            @id @default(autoincrement())
+  repuestoId Int
+  tipo       TipoMovimiento
+  cantidad   Int
+  usuarioId  Int
+  creadoAt   DateTime       @default(now())
+
+  repuesto Repuesto @relation(fields: [repuestoId], references: [id])
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id])
+
+  @@map("movimientos_stock")
+}
+
+model Orden {
+  id            Int         @id @default(autoincrement())
+  numero        Int
+  estado        EstadoOrden @default(RECIBIDO)
+  estadoPago    EstadoPago  @default(PENDIENTE)
+  descripcion   String
+  diagnostico   String      @default("")
+  costoManoObra Float       @default(0)
+  garantia      Int         @default(30)
+  clienteId     Int
+  sucursalId    Int
+  tecnicoId     Int?
+  recibidoEn    DateTime    @default(now())
+  entregadoEn   DateTime?
+  creadoAt      DateTime    @default(now())
+  codigoSeguimiento String?  @unique
+  contactoTelefono String?
+  usaGarantia   Boolean     @default(false)
+
+  cliente  Cliente     @relation(fields: [clienteId], references: [id])
+  sucursal Sucursal    @relation(fields: [sucursalId], references: [id])
+  tecnico  Usuario?    @relation("TecnicoOrdenes", fields: [tecnicoId], references: [id])
+  items    ItemOrden[]
+  pagos    Pago[]
+  facturas Factura[]
+  fallas   Falla[]
+
+  @@index([sucursalId, numero])
+  @@map("ordenes")
+}
+
+model Falla {
+  id          Int      @id @default(autoincrement())
+  ordenId     Int
+  tipo        String // REPORTADA | DETECTADA
+  descripcion String
+  creadoAt    DateTime @default(now())
+
+  orden Orden @relation(fields: [ordenId], references: [id])
+
+  @@index([ordenId])
+  @@map("fallas")
+}
+
+model ItemOrden {
+  id            Int  @id @default(autoincrement())
+  ordenId       Int
+  repuestoId    Int
+  cantidad      Int
+  precioUnitario Float
+  subtotal      Float
+
+  orden    Orden    @relation(fields: [ordenId], references: [id])
+  repuesto Repuesto @relation(fields: [repuestoId], references: [id])
+
+  @@map("items_orden")
+}
+
+model Pago {
+  id        Int      @id @default(autoincrement())
+  ordenId   Int
+  monto     Float
+  tipoPago  TipoPago
+  metodo    String   @default("")
+  usuarioId Int
+  creadoAt  DateTime @default(now())
+
+  orden   Orden   @relation(fields: [ordenId], references: [id])
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@map("pagos")
+}
+
+model Factura {
+  id       Int      @id @default(autoincrement())
+  numero   Int
+  ordenId  Int
+  total    Float
+  creadoAt DateTime @default(now())
+
+  orden Orden @relation(fields: [ordenId], references: [id])
+
+  @@index([ordenId])
+  @@map("facturas")
+}
+
+model Transaccion {
+  id        Int      @id @default(autoincrement())
+  sucursalId Int
+  monto     Float
+  concepto  String
+  tipo      String // INGRESO | EGRESO
+  creadoAt  DateTime @default(now())
+
+  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
+
+  @@map("transacciones")
+}
